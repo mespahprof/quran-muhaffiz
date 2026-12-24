@@ -1,10 +1,28 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مُحَفِّظ — تطبيق تحفيظ القرآن الكريم</title>
   <meta name="description" content="تطبيق ذكي لتحفيظ القرآن الكريم وتصحيح التلاوة بالذكاء الاصطناعي" />
+
+  <!-- Anti-FOUC Theme Script -->
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('muhaffiz_theme') || 'auto';
+        var resolved = pref;
+        if (pref === 'auto') {
+          resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.documentElement.setAttribute('data-theme-pref', pref);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,120 +35,152 @@
             quran: ['Amiri Quran', 'Amiri', 'serif'],
             ui: ['Cairo', 'sans-serif'],
           },
-          animation: {
-            'pulse-gold': 'pulseGold 1.5s ease-in-out infinite',
-            'fade-in': 'fadeIn 0.5s ease-out',
-            'slide-up': 'slideUp 0.4s ease-out',
-            'ripple': 'ripple 1s ease-out infinite',
-          },
-          keyframes: {
-            pulseGold: {
-              '0%, 100%': { boxShadow: '0 0 0 0 rgba(251,191,36,0.5)' },
-              '50%': { boxShadow: '0 0 0 20px rgba(251,191,36,0)' },
-            },
-            fadeIn: {
-              from: { opacity: 0, transform: 'translateY(10px)' },
-              to:   { opacity: 1, transform: 'translateY(0)' },
-            },
-            slideUp: {
-              from: { opacity: 0, transform: 'translateY(20px)' },
-              to:   { opacity: 1, transform: 'translateY(0)' },
-            },
-            ripple: {
-              '0%':   { transform: 'scale(1)',   opacity: 0.8 },
-              '100%': { transform: 'scale(1.8)', opacity: 0 },
-            },
-          },
         },
       },
     };
   </script>
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
-<body class="bg-app pattern-overlay">
+<body class="pattern-overlay">
 
   <!-- HEADER -->
-  <header class="sticky top-0 z-50 glass border-b border-white/5">
-    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-yellow-500 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-900/40">
+  <header class="sticky top-0 z-50 glass-strong border-b" style="border-color: var(--border-subtle);">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center shadow-md">
           <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
             <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14l-5-5 1.41-1.41L12 14.17l7.59-7.59L21 8l-9 9z"/>
           </svg>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="text-lg font-bold text-amber-300 leading-none">مُحَفِّظ</h1>
+            <h1 class="text-base sm:text-lg font-bold t-gold leading-none">مُحَفِّظ</h1>
             <span id="engineBadge" class="engine-badge hidden" title="محرك التعرّف الصوتي النشط"></span>
           </div>
-          <p class="text-xs text-slate-500 truncate">تصحيح التلاوة بالذكاء الاصطناعي</p>
+          <p class="text-[11px] t-muted truncate hidden sm:block">تصحيح التلاوة بالذكاء الاصطناعي ({{ surah_count }} سورة)</p>
         </div>
       </div>
-      <div class="flex items-center gap-3 shrink-0">
-        <label class="text-sm text-slate-400 hidden sm:block">السورة:</label>
-        <div class="relative">
-          <select id="surahSelect" class="surah-select pr-4 pl-8">
-            {% for surah in surah_list %}
-            <option value="{{ surah.number }}">{{ surah.number }}. {{ surah.name }} ({{ surah.ayah_count }} آيات)</option>
-            {% endfor %}
-          </select>
-          <svg class="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Theme Switcher (Auto / Light / Dark) -->
+        <button id="themeToggleBtn" class="theme-btn" type="button" onclick="cycleTheme()" title="تبديل المظهر (تلقائي / فاتح / داكن)">
+          <span id="themeIcon">🌓</span>
+          <span id="themeLabel" class="hidden sm:inline">تلقائي</span>
+        </button>
+
+        <!-- Surah Index Trigger -->
+        <button id="openSurahModalBtn" class="surah-trigger-btn" type="button" onclick="openSurahModal()">
+          <span id="headerSurahLabel">١. الفاتحة</span>
+          <svg class="w-4 h-4 t-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"/>
           </svg>
-        </div>
+        </button>
       </div>
     </div>
   </header>
 
   <!-- MAIN -->
-  <main class="max-w-5xl mx-auto px-4 py-8 space-y-6">
+  <main class="max-w-5xl mx-auto px-3 sm:px-4 py-5 sm:py-7 space-y-5">
 
     <!-- Surah Info Bar -->
-    <div class="glass rounded-2xl p-4 flex items-center justify-between animate-fade-in">
-      <div>
-        <p class="text-xs text-slate-500 mb-0.5">تتلو الآن من</p>
-        <h2 id="surahName" class="text-xl font-bold text-amber-300">سورة الفاتحة</h2>
+    <div class="glass rounded-2xl p-4 flex items-center justify-between gap-3 animate-fade-in">
+      <div class="min-w-0">
+        <p class="text-xs t-muted mb-0.5">تتلو الآن من</p>
+        <h2 id="surahName" class="text-lg sm:text-xl font-bold t-gold truncate">سورة الفاتحة</h2>
+        <p id="surahMeta" class="text-[11px] t-muted mt-0.5">مكية • ٧ آيات</p>
       </div>
-      <div class="text-center">
-        <p class="text-xs text-slate-500 mb-0.5">التقدم</p>
-        <p id="ayahCounter" class="text-2xl font-bold text-white">١ / ٧</p>
+      <div class="text-center shrink-0">
+        <p class="text-xs t-muted mb-0.5">الآية</p>
+        <p id="ayahCounter" class="text-xl sm:text-2xl font-bold t-primary">١ / ٧</p>
       </div>
-      <div class="text-left">
-        <p class="text-xs text-slate-500 mb-0.5">درجة الجلسة</p>
-        <p id="sessionScore" class="text-xl font-bold text-emerald-400">—</p>
+      <div class="text-left shrink-0">
+        <p class="text-xs t-muted mb-0.5">درجة الجلسة</p>
+        <p id="sessionScore" class="text-lg sm:text-xl font-bold t-emerald">—</p>
       </div>
     </div>
 
-    <!-- Ayah Progress Dots -->
-    <div id="ayahDots" class="flex justify-center gap-2 flex-wrap px-4"></div>
-
-    <!-- Main Ayah Card -->
-    <div id="ayahCard" class="glass-gold rounded-3xl p-8 md:p-12 animate-fade-in relative overflow-hidden">
-      <div class="absolute top-4 right-4 text-amber-600/20 text-4xl select-none">﴾</div>
-      <div class="absolute bottom-4 left-4 text-amber-600/20 text-4xl select-none">﴿</div>
-
-      <!-- Optional Basmalah for non-Fatiha Surahs (not counted as an ayah) -->
-      <div id="basmalahBanner" class="hidden basmalah-text quran-text text-xl md:text-2xl text-amber-200/85 mb-5"></div>
-
-      <div class="flex justify-center mb-6">
-        <span id="ayahNumberBadge" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-sm">١</span>
+    <!-- Learning Mode Switch + Mastered-by-heart Counter -->
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="segmented-control" role="tablist" aria-label="وضع التسميع">
+        <button id="modeTalqeenBtn" type="button" class="seg-btn active" onclick="setRecitationMode('talqeen')">
+          <span>📖</span>
+          <span>وضع التلقين</span>
+        </button>
+        <button id="modeTestBtn" type="button" class="seg-btn" onclick="setRecitationMode('test')">
+          <span>🎯</span>
+          <span>اختبار الحفظ</span>
+        </button>
       </div>
 
-      <div id="ayahTextDisplay" class="quran-text text-3xl md:text-4xl text-ayah mb-8 leading-loose min-h-[80px] flex flex-wrap justify-center gap-x-2 gap-y-1 items-center px-4">
+      <div id="masteredBar" class="flex items-center gap-2 text-xs">
+        <span class="px-3 py-1.5 rounded-full font-semibold" style="background: var(--accent-emerald-bg); color: var(--text-emerald); border: 1px solid rgba(16,185,129,0.3);">
+          مُتقَنة غيباً: <span id="masteredCount">0 / 7</span>
+        </span>
+        <button id="resetMasteredBtn" type="button" class="ctrl-btn btn-ghost ctrl-btn-sm" onclick="resetCurrentSurahMastered()" title="تصفير سجل الإتقان لهذه السورة">
+          تصفير
+        </button>
+      </div>
+    </div>
+
+    <!-- Ayah Navigation: Dots (<=20 ayahs) OR Progress+Jump (>20 ayahs) -->
+    <div id="ayahDots" class="flex justify-center gap-2 flex-wrap px-2"></div>
+
+    <div id="ayahJumpBar" class="hidden glass rounded-2xl p-3 flex flex-col sm:flex-row items-center gap-3">
+      <div class="flex-1 w-full">
+        <div class="flex justify-between text-[11px] t-muted mb-1">
+          <span>تقدّم السورة</span>
+          <span id="surahProgressText">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="surahProgressFill" class="progress-fill" style="width: 0%; background: var(--accent-gold);"></div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <label for="ayahJumpInput" class="text-xs t-muted whitespace-nowrap">انتقل للآية:</label>
+        <input id="ayahJumpInput" type="number" min="1" max="286" class="ui-input w-20 text-center" placeholder="1" />
+        <button id="ayahJumpBtn" type="button" class="ctrl-btn btn-ghost ctrl-btn-sm" onclick="jumpToInputAyah()">انتقال</button>
+      </div>
+    </div>
+
+    <!-- Main Ayah Card -->
+    <div id="ayahCard" class="glass-gold rounded-3xl p-6 sm:p-10 md:p-12 animate-fade-in relative overflow-hidden">
+      <div class="absolute top-3 right-4 t-gold opacity-20 text-4xl select-none">﴾</div>
+      <div class="absolute bottom-3 left-4 t-gold opacity-20 text-4xl select-none">﴿</div>
+
+      <!-- Optional Basmalah for non-Fatiha/non-Tawbah Surahs -->
+      <div id="basmalahBanner" class="hidden basmalah-text quran-text text-xl md:text-2xl mb-5"></div>
+
+      <div class="flex items-center justify-center gap-2 mb-5">
+        <span id="ayahNumberBadge" class="inline-flex items-center justify-center w-10 h-10 rounded-full font-bold text-sm" style="background: var(--accent-gold-bg); border: 1px solid var(--border-gold); color: var(--text-gold);">١</span>
+        <span id="ayahMasteredBadge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full" style="background: var(--accent-emerald-bg); color: var(--text-emerald);">✓ مُتقَنة غيباً</span>
+      </div>
+
+      <div id="ayahTextDisplay" class="quran-text text-2xl sm:text-3xl md:text-4xl text-ayah mb-6 leading-loose min-h-[80px] flex flex-wrap justify-center gap-x-2 gap-y-1 items-center px-2 sm:px-4">
         <span>جاري التحميل…</span>
       </div>
 
-      <div class="ornament mb-6"><span>۞</span></div>
+      <!-- Hifz Test Helper Controls (shown while ayah is hidden in test mode) -->
+      <div id="testHelperBar" class="hidden flex items-center justify-center gap-2.5 flex-wrap mb-5">
+        <button id="hintWordBtn" type="button" class="ctrl-btn btn-ghost ctrl-btn-sm" onclick="revealNextHintWord()">
+          <span>💡</span>
+          <span>تلميح: كلمة تالية</span>
+        </button>
+        <button id="toggleRevealBtn" type="button" class="ctrl-btn btn-ghost ctrl-btn-sm" onclick="toggleRevealAyah()">
+          <span id="toggleRevealLabel">إظهار الآية</span>
+        </button>
+      </div>
+
+      <div class="ornament mb-5"><span>۞</span></div>
 
       <div id="transcribedSection" class="hidden text-center mb-4 animate-slide-up">
-        <p class="text-xs text-slate-500 mb-1">ما سُمع:</p>
-        <p id="transcribedText" class="text-lg text-slate-300 font-quran"></p>
+        <p class="text-xs t-muted mb-1">ما سُمع:</p>
+        <p id="transcribedText" class="text-lg t-secondary font-quran"></p>
       </div>
 
       <div id="resultBadge" class="hidden justify-center mb-4 animate-fade-in"></div>
 
       <div id="matchSection" class="hidden mb-2">
-        <div class="flex justify-between text-xs text-slate-500 mb-1">
+        <div class="flex justify-between text-xs t-muted mb-1">
           <span>نسبة التطابق</span>
           <span id="matchPercent">0%</span>
         </div>
@@ -141,84 +191,195 @@
     </div>
 
     <!-- Controls -->
-    <div class="glass rounded-2xl p-6 animate-fade-in">
-      <div class="flex flex-col items-center gap-6">
+    <div class="glass rounded-2xl p-5 sm:p-6 animate-fade-in">
+      <div class="flex flex-col items-center gap-5">
 
-        <div id="waveform" class="hidden items-center gap-1 h-8">
-          <div class="wave-bar" style="animation-delay:0s"></div>
-          <div class="wave-bar" style="animation-delay:0.1s"></div>
-          <div class="wave-bar" style="animation-delay:0.2s"></div>
-          <div class="wave-bar" style="animation-delay:0.3s"></div>
-          <div class="wave-bar" style="animation-delay:0.4s"></div>
-          <div class="wave-bar" style="animation-delay:0.3s"></div>
-          <div class="wave-bar" style="animation-delay:0.2s"></div>
-          <div class="wave-bar" style="animation-delay:0.1s"></div>
-          <div class="wave-bar" style="animation-delay:0s"></div>
+        <div id="waveform" class="hidden items-center justify-center gap-1.5 h-10">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
         </div>
 
-        <p id="statusText" class="text-sm text-slate-400 min-h-[1.25rem] text-center"></p>
+        <p id="silenceCountdown" class="hidden text-xs font-semibold t-gold text-center"></p>
+        <p id="statusText" class="text-sm t-muted min-h-[1.25rem] text-center"></p>
 
-        <div class="flex items-center gap-6 flex-wrap justify-center">
-          <button id="playBtn" class="ctrl-btn btn-gold" data-tooltip="استمع لتلاوة الشيخ المنشاوي" onclick="playSheikhAudio()">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <div class="flex items-center gap-3 sm:gap-5 flex-wrap justify-center w-full">
+          <button id="prevBtn" type="button" class="ctrl-btn btn-ghost" data-tooltip="الانتقال للآية السابقة" onclick="prevAyah()">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+            </svg>
+            <span>السابقة</span>
+          </button>
+
+          <button id="playBtn" type="button" class="ctrl-btn btn-gold" data-tooltip="استمع لتلاوة الشيخ المنشاوي" onclick="playSheikhAudio()">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             <span id="playBtnLabel">استمع</span>
           </button>
 
-          <div class="relative">
-            <div class="mic-btn" id="micBtn" onclick="toggleRecording()" data-tooltip="اضغط للتسجيل">
+          <div class="relative flex flex-col items-center">
+            <div class="mic-btn" id="micBtn" onclick="toggleRecording()" data-tooltip="اضغط للتسجيل" role="button" tabindex="0" aria-label="تسجيل التلاوة">
               <div class="ripple-ring"></div>
-              <svg id="micIcon" class="w-9 h-9 text-amber-300" fill="currentColor" viewBox="0 0 24 24">
+              <svg id="micIcon" class="w-9 h-9" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/>
               </svg>
-              <svg id="stopIcon" class="w-9 h-9 text-rose-300 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <svg id="stopIcon" class="w-9 h-9 hidden" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 6h12v12H6z"/>
               </svg>
             </div>
+            <span id="micLabel" class="text-[11px] t-muted mt-1.5 font-semibold">اضغط للتسجيل</span>
           </div>
 
-          <button id="nextBtn" class="ctrl-btn btn-next" data-tooltip="الانتقال للآية التالية" onclick="nextAyah()">
+          <button id="nextBtn" type="button" class="ctrl-btn btn-next" data-tooltip="الانتقال للآية التالية" onclick="nextAyah()">
             <span>التالية</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
             </svg>
           </button>
         </div>
 
-        <button id="retryBtn" class="ctrl-btn btn-ghost hidden" onclick="resetForRetry()">
+        <button id="retryBtn" type="button" class="ctrl-btn btn-ghost hidden" onclick="resetForRetry()">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
           </svg>
           <span>إعادة المحاولة</span>
         </button>
+
+        <!-- Collapsible Recitation Settings Panel -->
+        <div class="w-full pt-3 border-t" style="border-color: var(--border-subtle);">
+          <button id="settingsToggleBtn" type="button" class="w-full flex items-center justify-between text-xs font-semibold t-secondary hover:opacity-80 py-1" onclick="toggleSettingsPanel()">
+            <span class="flex items-center gap-1.5">
+              <span>⚙️</span>
+              <span>إعدادات التسميع</span>
+            </span>
+            <svg id="settingsChevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
+
+          <div id="settingsPanel" class="hidden pt-2 mt-1">
+            <div class="setting-row">
+              <div>
+                <p class="text-sm font-semibold t-primary">الانتقال التلقائي بعد النجاح</p>
+                <p class="text-[11px] t-muted">ينتقل للآية التالية خلال ~2.2 ثانية بعد إتقان التلاوة</p>
+              </div>
+              <label class="switch">
+                <input id="toggleAutoAdvance" type="checkbox" checked />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <p class="text-sm font-semibold t-primary">إلزام التسميع قبل الانتقال</p>
+                <p class="text-[11px] t-muted">يمنع التقدم لآية جديدة حتى تُتَّقن الآية الحالية (≥85%)</p>
+              </div>
+              <label class="switch">
+                <input id="toggleRequirePass" type="checkbox" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="setting-row flex-wrap">
+              <div class="flex-1 min-w-[180px]">
+                <p class="text-sm font-semibold t-primary">الإيقاف التلقائي عند الصمت</p>
+                <p class="text-[11px] t-muted">يوقف التسجيل تلقائياً بعد انتهاء القراءة</p>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <select id="silenceDurationSelect" class="ui-select text-xs py-1 px-2" aria-label="مدة الصمت">
+                  <option value="1500">1.5 ث</option>
+                  <option value="2500" selected>2.5 ث</option>
+                  <option value="3500">3.5 ث</option>
+                </select>
+                <label class="switch">
+                  <input id="toggleAutoStopSilence" type="checkbox" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <p class="text-sm font-semibold t-primary">التسجيل التلقائي بعد القارئ</p>
+                <p class="text-[11px] t-muted">يفتح الميكروفون تلقائياً بعد انتهاء تلاوة الشيخ (وضع التلقين)</p>
+              </div>
+              <label class="switch">
+                <input id="toggleAutoRecordAfterPlay" type="checkbox" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <p class="text-sm font-semibold t-primary">جلسة تسميع متصلة (اختبار الحفظ)</p>
+                <p class="text-[11px] t-muted">يفتح الميكروفون تلقائياً للآية التالية بعد النجاح في وضع الاختبار</p>
+              </div>
+              <label class="switch">
+                <input id="toggleContinuousTest" type="checkbox" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- Session Stats -->
-    <div class="grid grid-cols-3 gap-4 animate-fade-in">
+    <div class="grid grid-cols-3 gap-3 sm:gap-4 animate-fade-in">
       <div class="glass rounded-2xl p-4 text-center">
-        <p class="text-2xl font-bold text-emerald-400" id="statCorrect">0</p>
-        <p class="text-xs text-slate-500 mt-1">صحيحة</p>
+        <p class="text-2xl font-bold t-emerald" id="statCorrect">0</p>
+        <p class="text-xs t-muted mt-1">صحيحة</p>
       </div>
       <div class="glass rounded-2xl p-4 text-center">
-        <p class="text-2xl font-bold text-rose-400" id="statErrors">0</p>
-        <p class="text-xs text-slate-500 mt-1">أخطاء</p>
+        <p class="text-2xl font-bold t-rose" id="statErrors">0</p>
+        <p class="text-xs t-muted mt-1">أخطاء</p>
       </div>
       <div class="glass rounded-2xl p-4 text-center">
-        <p class="text-2xl font-bold text-amber-400" id="statAttempts">0</p>
-        <p class="text-xs text-slate-500 mt-1">محاولات</p>
+        <p class="text-2xl font-bold t-gold" id="statAttempts">0</p>
+        <p class="text-xs t-muted mt-1">محاولات</p>
       </div>
     </div>
 
     <!-- Tips -->
     <div class="glass rounded-2xl p-5 flex gap-4 items-start animate-fade-in">
-      <div class="text-amber-500 text-2xl mt-0.5">💡</div>
+      <div class="text-2xl mt-0.5">💡</div>
       <div>
-        <h3 class="text-sm font-semibold text-amber-300 mb-1">نصيحة</h3>
-        <p id="tipText" class="text-sm text-slate-400 leading-relaxed"></p>
+        <h3 class="text-sm font-semibold t-gold mb-1">نصيحة</h3>
+        <p id="tipText" class="text-sm t-secondary leading-relaxed"></p>
       </div>
     </div>
 
   </main>
+
+  <!-- SURAH INDEX MODAL (114 Surahs) -->
+  <div id="surahModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="surahModalTitle">
+    <div class="modal-panel animate-fade-in">
+      <div class="p-4 border-b flex items-center justify-between gap-3" style="border-color: var(--border-subtle);">
+        <div>
+          <h3 id="surahModalTitle" class="text-lg font-bold t-gold">فهرس السور (١١٤ سورة)</h3>
+          <p class="text-xs t-muted">اختر سورة أو ابحث بالاسم أو الرقم</p>
+        </div>
+        <button id="closeSurahModalBtn" type="button" class="ctrl-btn btn-ghost ctrl-btn-sm" onclick="closeSurahModal()">إغلاق ✕</button>
+      </div>
+
+      <div class="p-4 border-b space-y-3" style="border-color: var(--border-subtle);">
+        <input id="surahSearchInput" type="search" class="ui-input w-full" placeholder="ابحث باسم السورة أو رقمها (مثال: الاسراء، يس، 18)…" />
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" class="filter-chip active" data-filter="all" onclick="setSurahFilter('all')">الكل (114)</button>
+          <button type="button" class="filter-chip" data-filter="مكية" onclick="setSurahFilter('مكية')">مكية</button>
+          <button type="button" class="filter-chip" data-filter="مدنية" onclick="setSurahFilter('مدنية')">مدنية</button>
+          <button type="button" class="filter-chip" data-filter="juz30" onclick="setSurahFilter('juz30')">جزء عم (78–114)</button>
+        </div>
+      </div>
+
+      <div id="surahListGrid" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 flex-1"></div>
+    </div>
+  </div>
 
   <audio id="sheikhAudio" preload="none"></audio>
   <script src="/static/js/app.js"></script>

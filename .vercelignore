@@ -22,6 +22,9 @@ run.bat
 # Unneeded Repository / Clones
 quran-muhaffiz/
 
+# Build scripts (not needed at runtime)
+scripts/
+
 # Snapshots & Dev Scripts
 project_structure.txt
 project_snapshot.txt

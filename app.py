@@ -6,6 +6,7 @@ Backend Server - Flask
 
 import os
 import re
+import json
 import difflib
 import importlib.util
 import tempfile
@@ -93,177 +94,33 @@ def get_stt_config() -> dict:
     }
 
 
-# ─── Quran Data ───────────────────────────────────────────────────────────────
-BASMALAH_TEXT = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
+# ─── Quran Data (Loaded from data/quran.json) ─────────────────────────────────
+QURAN_DATA_PATH = os.path.join(BASE_DIR, 'data', 'quran.json')
 
-SURAHS = {
-    1: {
-        "name": "الفاتحة",
-        "name_en": "Al-Fatiha",
-        "basmalah": None,  # البسملة هي الآية رقم 1 في سورة الفاتحة
-        "ayahs": [
-            {
-                "number": 1,
-                "text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ",
-                "compare_text": "بسم الله الرحمن الرحيم",
-            },
-            {
-                "number": 2,
-                "text": "ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِينَ",
-                "compare_text": "الحمد لله رب العالمين",
-            },
-            {
-                "number": 3,
-                "text": "ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ",
-                "compare_text": "الرحمن الرحيم",
-            },
-            {
-                "number": 4,
-                "text": "مَٰلِكِ يَوۡمِ ٱلدِّينِ",
-                "compare_text": "مالك يوم الدين",
-            },
-            {
-                "number": 5,
-                "text": "إِيَّاكَ نَعۡبُدُ وَإِيَّاكَ نَسۡتَعِينُ",
-                "compare_text": "إياك نعبد وإياك نستعين",
-            },
-            {
-                "number": 6,
-                "text": "ٱهۡدِنَا ٱلصِّرَٰطَ ٱلۡمُسۡتَقِيمَ",
-                "compare_text": "اهدنا الصراط المستقيم",
-            },
-            {
-                "number": 7,
-                "text": "صِرَٰطَ ٱلَّذِينَ أَنۡعَمۡتَ عَلَيۡهِمۡ غَيۡرِ ٱلۡمَغۡضُوبِ عَلَيۡهِمۡ وَلَا ٱلضَّآلِّينَ",
-                "compare_text": "صراط الذين أنعمت عليهم غير المغضوب عليهم ولا الضالين",
-            },
-        ]
-    },
-    2: {
-        "name": "البقرة",
-        "name_en": "Al-Baqarah",
-        "basmalah": BASMALAH_TEXT,
-        "ayahs": [
-            {
-                "number": 1,
-                "text": "الٓمٓ",
-                "compare_text": "الم",
-                "alt_compare_texts": ["ألف لام ميم", "الف لام ميم"],
-            },
-            {
-                "number": 2,
-                "text": "ذَٰلِكَ ٱلۡكِتَٰبُ لَا رَيۡبَۛ فِيهِۛ هُدٗى لِّلۡمُتَّقِينَ",
-                "compare_text": "ذلك الكتاب لا ريب فيه هدى للمتقين",
-            },
-            {
-                "number": 3,
-                "text": "ٱلَّذِينَ يُؤۡمِنُونَ بِٱلۡغَيۡبِ وَيُقِيمُونَ ٱلصَّلَوٰةَ وَمِمَّا رَزَقۡنَٰهُمۡ يُنفِقُونَ",
-                "compare_text": "الذين يؤمنون بالغيب ويقيمون الصلاة ومما رزقناهم ينفقون",
-            },
-            {
-                "number": 4,
-                "text": "وَٱلَّذِينَ يُؤۡمِنُونَ بِمَآ أُنزِلَ إِلَيۡكَ وَمَآ أُنزِلَ مِن قَبۡلِكَ وَبِٱلۡأٓخِرَةِ هُمۡ يُوقِنُونَ",
-                "compare_text": "والذين يؤمنون بما أنزل إليك وما أنزل من قبلك وبالآخرة هم يوقنون",
-            },
-        ]
-    },
-    112: {
-        "name": "الإخلاص",
-        "name_en": "Al-Ikhlas",
-        "basmalah": BASMALAH_TEXT,
-        "ayahs": [
-            {
-                "number": 1,
-                "text": "قُلۡ هُوَ ٱللَّهُ أَحَدٌ",
-                "compare_text": "قل هو الله أحد",
-            },
-            {
-                "number": 2,
-                "text": "ٱللَّهُ ٱلصَّمَدُ",
-                "compare_text": "الله الصمد",
-            },
-            {
-                "number": 3,
-                "text": "لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ",
-                "compare_text": "لم يلد ولم يولد",
-            },
-            {
-                "number": 4,
-                "text": "وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ",
-                "compare_text": "ولم يكن له كفوا أحد",
-            },
-        ]
-    },
-    113: {
-        "name": "الفلق",
-        "name_en": "Al-Falaq",
-        "basmalah": BASMALAH_TEXT,
-        "ayahs": [
-            {
-                "number": 1,
-                "text": "قُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ",
-                "compare_text": "قل أعوذ برب الفلق",
-            },
-            {
-                "number": 2,
-                "text": "مِن شَرِّ مَا خَلَقَ",
-                "compare_text": "من شر ما خلق",
-            },
-            {
-                "number": 3,
-                "text": "وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
-                "compare_text": "ومن شر غاسق إذا وقب",
-            },
-            {
-                "number": 4,
-                "text": "وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِي ٱلۡعُقَدِ",
-                "compare_text": "ومن شر النفاثات في العقد",
-            },
-            {
-                "number": 5,
-                "text": "وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
-                "compare_text": "ومن شر حاسد إذا حسد",
-            },
-        ]
-    },
-    114: {
-        "name": "الناس",
-        "name_en": "An-Nas",
-        "basmalah": BASMALAH_TEXT,
-        "ayahs": [
-            {
-                "number": 1,
-                "text": "قُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ",
-                "compare_text": "قل أعوذ برب الناس",
-            },
-            {
-                "number": 2,
-                "text": "مَلِكِ ٱلنَّاسِ",
-                "compare_text": "ملك الناس",
-            },
-            {
-                "number": 3,
-                "text": "إِلَٰهِ ٱلنَّاسِ",
-                "compare_text": "إله الناس",
-            },
-            {
-                "number": 4,
-                "text": "مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ",
-                "compare_text": "من شر الوسواس الخناس",
-            },
-            {
-                "number": 5,
-                "text": "ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ",
-                "compare_text": "الذي يوسوس في صدور الناس",
-            },
-            {
-                "number": 6,
-                "text": "مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ",
-                "compare_text": "من الجنة والناس",
-            },
-        ]
-    },
-}
+
+def _load_quran_data() -> dict:
+    if not os.path.exists(QURAN_DATA_PATH):
+        raise FileNotFoundError(
+            f"لم يتم العثور على ملف بيانات القرآن: {QURAN_DATA_PATH}. "
+            "شغّل scripts/build_quran_data.py لإنشائه."
+        )
+    with open(QURAN_DATA_PATH, 'r', encoding='utf-8') as f:
+        raw = json.load(f)
+    return {int(k): v for k, v in raw.items()}
+
+
+SURAHS = _load_quran_data()
+SURAH_INDEX = [
+    {
+        "number": k,
+        "name": v["name"],
+        "name_en": v.get("name_en", ""),
+        "revelation_type": v.get("revelation_type", "مكية"),
+        "ayah_count": v.get("ayah_count", len(v["ayahs"])),
+    }
+    for k, v in sorted(SURAHS.items())
+]
+logger.info(f"Loaded {len(SURAHS)} surahs from data/quran.json")
 
 
 def lookup_ayah(surah_number, ayah_number):
@@ -649,12 +506,14 @@ def transcribe_audio(audio_path: str, original_filename: str = None, mimetype: s
 
 @app.route('/')
 def index():
-    """الصفحة الرئيسية"""
-    surah_list = [
-        {"number": k, "name": v["name"], "ayah_count": len(v["ayahs"])}
-        for k, v in SURAHS.items()
-    ]
-    return render_template('index.html', surah_list=surah_list)
+    """الصفحة الرئيسية (تمرير metadata خفيفة فقط لتسريع التحميل)"""
+    return render_template('index.html', surah_count=len(SURAH_INDEX))
+
+
+@app.route('/api/surahs')
+def get_surahs():
+    """إرجاع فهرس السور الـ 114 الخفيف (metadata فقط بدون نصوص الآيات)"""
+    return jsonify(SURAH_INDEX)
 
 
 @app.route('/api/config')
