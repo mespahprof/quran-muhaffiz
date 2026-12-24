@@ -1,4 +1,4 @@
-﻿/* ─────────────────────────────────────────────────────────────
+/* ─────────────────────────────────────────────────────────────
    مُحَفِّظ — Global Stylesheet
    ──────────────────────────────────────────────────────────── */
 
@@ -36,6 +36,45 @@ body {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(245,158,11,0.2);
+}
+
+/* ── Engine Badge ───────────────────────────────────────────── */
+.engine-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid rgba(245,158,11,0.3);
+  background: rgba(245,158,11,0.12);
+  color: #fcd34d;
+}
+.engine-badge.engine-api {
+  border-color: rgba(16,185,129,0.35);
+  background: rgba(16,185,129,0.12);
+  color: #6ee7b7;
+}
+.engine-badge.engine-local {
+  border-color: rgba(59,130,246,0.35);
+  background: rgba(59,130,246,0.12);
+  color: #93c5fd;
+}
+.engine-badge.engine-browser {
+  border-color: rgba(245,158,11,0.35);
+  background: rgba(245,158,11,0.12);
+  color: #fcd34d;
+}
+
+/* ── Basmalah Banner ────────────────────────────────────────── */
+.basmalah-text {
+  text-align: center;
+  letter-spacing: 0.02em;
+  opacity: 0.9;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(245,158,11,0.12);
 }
 
 /* ── Quran text ─────────────────────────────────────────────── */

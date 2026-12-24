@@ -79,3 +79,13 @@ $RECYCLE.BIN/
 
 # --- أدوات الذكاء الاصطناعي (AI Agent Workspace) ---
 .system_generated/
+
+# --- ملفات الخريطة والـ Snapshot ---
+project_structure.txt
+project_snapshot.txt
+snapshot*.txt
+snap.js
+# إذا أردت تجاهل ملفات الصوت المؤقتة خارج static/
+*.webm
+*.wav
+*.ogg

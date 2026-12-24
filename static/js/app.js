@@ -4,14 +4,24 @@
  */
 
 // ─── State ──────────────────────────────────────────────────────────────────
-let currentSurah    = null;
-let currentAyahIdx  = 0;
-let mediaRecorder   = null;
-let audioChunks     = [];
-let isRecording     = false;
-let sessionCorrect  = 0;
-let sessionErrors   = 0;
-let sessionAttempts = 0;
+let currentSurah       = null;
+let currentSurahNumber = null;
+let currentAyahIdx     = 0;
+let mediaRecorder      = null;
+let speechRecognition  = null;
+let audioChunks        = [];
+let isRecording        = false;
+let autoAdvanceTimer   = null;
+let lastLoadedAudioKey = null;
+let sessionCorrect     = 0;
+let sessionErrors      = 0;
+let sessionAttempts    = 0;
+let sttConfig          = {
+  engine: 'browser_fallback',
+  provider: 'browser',
+  available_engines: [],
+  has_server_stt: false,
+};
 
 const tips = [
   "اجلس في مكان هادئ وقل أعوذ بالله من الشيطان الرجيم قبل البدء.",
@@ -30,6 +40,7 @@ const surahNameEl        = document.getElementById('surahName');
 const ayahCounterEl      = document.getElementById('ayahCounter');
 const ayahTextDisplay    = document.getElementById('ayahTextDisplay');
 const ayahNumberBadge    = document.getElementById('ayahNumberBadge');
+const basmalahBanner     = document.getElementById('basmalahBanner');
 const ayahDots           = document.getElementById('ayahDots');
 const resultBadge        = document.getElementById('resultBadge');
 const transcribedSection = document.getElementById('transcribedSection');
@@ -50,35 +61,93 @@ const statErrors         = document.getElementById('statErrors');
 const statAttempts       = document.getElementById('statAttempts');
 const tipText            = document.getElementById('tipText');
 const playBtn            = document.getElementById('playBtn');
+const playBtnLabel       = document.getElementById('playBtnLabel');
+const engineBadge        = document.getElementById('engineBadge');
 
 // ─── Init ────────────────────────────────────────────────────────────────────
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   rotateTip();
   setInterval(rotateTip, 12000);
   createParticles();
-  loadSurah(parseInt(surahSelect.value));
+  setupAudioEvents();
+  await loadConfig();
+  await loadSurah(parseInt(surahSelect.value, 10));
 });
 
 surahSelect.addEventListener('change', () => {
-  loadSurah(parseInt(surahSelect.value));
+  loadSurah(parseInt(surahSelect.value, 10));
 });
+
+// ─── Load Server STT Config ──────────────────────────────────────────────────
+async function loadConfig() {
+  try {
+    const resp = await fetch('/api/config');
+    if (resp.ok) {
+      sttConfig = await resp.json();
+    }
+  } catch (e) {
+    console.warn('Could not fetch /api/config, using browser_fallback:', e);
+  }
+  updateEngineBadge();
+}
+
+function updateEngineBadge() {
+  if (!engineBadge) return;
+  engineBadge.classList.remove('hidden', 'engine-api', 'engine-local', 'engine-browser');
+
+  if (sttConfig.engine === 'whisper_api') {
+    const providerLabel = sttConfig.provider === 'groq' ? 'Groq Whisper' : 'Whisper API';
+    engineBadge.textContent = providerLabel;
+    engineBadge.classList.add('engine-api');
+  } else if (sttConfig.engine === 'local_stt') {
+    engineBadge.textContent = 'محلي';
+    engineBadge.classList.add('engine-local');
+  } else {
+    engineBadge.textContent = 'تعرّف المتصفح';
+    engineBadge.classList.add('engine-browser');
+  }
+}
+
+// ─── Auto-advance Timer Helper ───────────────────────────────────────────────
+function cancelAutoAdvance() {
+  if (autoAdvanceTimer !== null) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = null;
+  }
+}
 
 // ─── Load Surah ───────────────────────────────────────────────────────────────
 async function loadSurah(surahNumber) {
+  cancelAutoAdvance();
+  stopSheikhAudio();
   setStatus('جاري تحميل السورة…');
   try {
     const resp = await fetch(`/api/surah/${surahNumber}`);
     if (!resp.ok) throw new Error('فشل تحميل السورة');
-    currentSurah   = await resp.json();
-    currentAyahIdx = 0;
+    currentSurah       = await resp.json();
+    currentSurahNumber = currentSurah.number || surahNumber;
+    currentAyahIdx     = 0;
+    lastLoadedAudioKey = null;
     surahNameEl.textContent = `سورة ${currentSurah.name}`;
+    updateBasmalah();
     buildDots();
     renderAyah();
-    clearResult();
+    clearResult(false);
     setStatus('');
   } catch (e) {
     setStatus('❌ خطأ في تحميل السورة');
     console.error(e);
+  }
+}
+
+function updateBasmalah() {
+  if (!basmalahBanner || !currentSurah) return;
+  if (currentSurah.basmalah) {
+    basmalahBanner.textContent = currentSurah.basmalah;
+    basmalahBanner.classList.remove('hidden');
+  } else {
+    basmalahBanner.textContent = '';
+    basmalahBanner.classList.add('hidden');
   }
 }
 
@@ -117,27 +186,111 @@ function renderAyah(wordResults = null) {
     });
   }
 
-  loadSheikhAudio();
+  // لا نعيد تحميل الصوت عند إعادة تلوين الكلمات فقط
+  const audioKey = `${currentSurahNumber}:${ayah.number}`;
+  if (!wordResults && lastLoadedAudioKey !== audioKey) {
+    loadSheikhAudio();
+  }
 }
 
 // ─── Sheikh Audio ─────────────────────────────────────────────────────────────
-async function loadSheikhAudio() {
-  if (!currentSurah) return;
-  const ayah = currentSurah.ayahs[currentAyahIdx];
-  try {
-    const resp = await fetch(`/api/audio/${surahSelect.value}/${ayah.number}`);
-    const data = await resp.json();
-    sheikhAudio.src = data.url;
-    sheikhAudio.load();
-  } catch (e) { /* silent */ }
+function setPlayButtonState(state) {
+  if (!playBtn) return;
+  playBtn.classList.remove('opacity-50', 'opacity-70');
+  if (state === 'loading') {
+    playBtn.classList.add('opacity-70');
+    if (playBtnLabel) playBtnLabel.textContent = 'تحميل…';
+  } else if (state === 'playing') {
+    playBtn.classList.add('opacity-50');
+    if (playBtnLabel) playBtnLabel.textContent = 'جاري التشغيل';
+  } else {
+    if (playBtnLabel) playBtnLabel.textContent = 'استمع';
+  }
 }
 
-function playSheikhAudio() {
-  if (!sheikhAudio.src) { setStatus('جاري التحميل…'); return; }
-  sheikhAudio.currentTime = 0;
-  sheikhAudio.play().catch(() => setStatus('تعذّر تشغيل الصوت'));
-  playBtn.classList.add('opacity-50');
-  sheikhAudio.onended = () => playBtn.classList.remove('opacity-50');
+function stopSheikhAudio() {
+  if (!sheikhAudio) return;
+  try {
+    sheikhAudio.pause();
+    sheikhAudio.currentTime = 0;
+  } catch (e) { /* silent */ }
+  setPlayButtonState('idle');
+}
+
+function setupAudioEvents() {
+  if (!sheikhAudio) return;
+
+  sheikhAudio.onplaying = () => {
+    setPlayButtonState('playing');
+  };
+
+  sheikhAudio.onwaiting = () => {
+    setPlayButtonState('loading');
+  };
+
+  sheikhAudio.onpause = () => {
+    setPlayButtonState('idle');
+  };
+
+  sheikhAudio.onended = () => {
+    setPlayButtonState('idle');
+  };
+
+  sheikhAudio.onerror = () => {
+    setPlayButtonState('idle');
+    setStatus('⚠️ تعذّر تحميل صوت الشيخ لهذه الآية. تحقّق من الاتصال أو حاول مجدداً.');
+  };
+}
+
+async function loadSheikhAudio() {
+  if (!currentSurah || currentSurahNumber === null) return;
+  const ayah = currentSurah.ayahs[currentAyahIdx];
+  const audioKey = `${currentSurahNumber}:${ayah.number}`;
+  lastLoadedAudioKey = audioKey;
+
+  try {
+    const resp = await fetch(`/api/audio/${currentSurahNumber}/${ayah.number}`);
+    if (!resp.ok) throw new Error('فشل جلب رابط الصوت');
+    const data = await resp.json();
+    // Ignore stale response if user switched ayah while fetching
+    if (lastLoadedAudioKey !== audioKey) return;
+    sheikhAudio.src = data.url;
+    sheikhAudio.load();
+    setPlayButtonState('idle');
+  } catch (e) {
+    lastLoadedAudioKey = null;
+    setPlayButtonState('idle');
+    console.warn('loadSheikhAudio failed:', e);
+  }
+}
+
+async function playSheikhAudio() {
+  if (!currentSurah) return;
+  const ayah = currentSurah.ayahs[currentAyahIdx];
+  const audioKey = `${currentSurahNumber}:${ayah.number}`;
+
+  if (!sheikhAudio.src || lastLoadedAudioKey !== audioKey) {
+    setPlayButtonState('loading');
+    setStatus('جاري تجهيز تلاوة الشيخ…');
+    await loadSheikhAudio();
+  }
+
+  if (!sheikhAudio.src) {
+    setPlayButtonState('idle');
+    setStatus('⚠️ تعذّر تجهيز رابط الصوت.');
+    return;
+  }
+
+  try {
+    setPlayButtonState('loading');
+    sheikhAudio.currentTime = 0;
+    await sheikhAudio.play();
+    setStatus('');
+  } catch (err) {
+    setPlayButtonState('idle');
+    setStatus('⚠️ تعذّر تشغيل الصوت. حاول الضغط مرة أخرى.');
+    console.warn('Audio play error:', err);
+  }
 }
 
 // ─── Recording ────────────────────────────────────────────────────────────────
@@ -150,11 +303,28 @@ async function toggleRecording() {
 }
 
 async function startRecording() {
+  cancelAutoAdvance();
+  stopSheikhAudio();
   clearResult();
+
+  if (sttConfig.engine === 'browser_fallback') {
+    startBrowserSpeechRecognition();
+    return;
+  }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus('❌ متصفحك لا يدعم تسجيل الصوت عبر الميكروفون.');
+    return;
+  }
+
   try {
-    const stream  = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    audioChunks   = [];
-    mediaRecorder = new MediaRecorder(stream, { mimeType: getSupportedMimeType() });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    audioChunks  = [];
+
+    const mimeType = getSupportedMimeType();
+    mediaRecorder  = mimeType
+      ? new MediaRecorder(stream, { mimeType })
+      : new MediaRecorder(stream);
 
     mediaRecorder.ondataavailable = e => {
       if (e.data.size > 0) audioChunks.push(e.data);
@@ -176,6 +346,17 @@ async function startRecording() {
 }
 
 function stopRecording() {
+  cancelAutoAdvance();
+  if (sttConfig.engine === 'browser_fallback' && speechRecognition) {
+    try {
+      speechRecognition.stop();
+    } catch (e) { /* silent */ }
+    isRecording = false;
+    setRecordingUI(false);
+    showSpinner();
+    return;
+  }
+
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
     mediaRecorder.stop();
     isRecording = false;
@@ -185,6 +366,7 @@ function stopRecording() {
 }
 
 function getSupportedMimeType() {
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
   const types = [
     'audio/webm;codecs=opus',
     'audio/webm',
@@ -195,11 +377,133 @@ function getSupportedMimeType() {
   return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
 }
 
-// ─── Submit Audio ─────────────────────────────────────────────────────────────
+function mimeTypeToExtension(mimeType) {
+  const m = (mimeType || '').toLowerCase();
+  if (m.includes('ogg')) return 'ogg';
+  if (m.includes('mp4') || m.includes('m4a')) return 'mp4';
+  if (m.includes('wav')) return 'wav';
+  return 'webm';
+}
+
+// ─── Browser Web Speech API Fallback ─────────────────────────────────────────
+function startBrowserSpeechRecognition() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    setStatus('⚠️ متصفحك لا يدعم التعرّف الصوتي (Web Speech API). استخدم Chrome/Edge أو أضف GROQ_API_KEY على السيرفر.');
+    return;
+  }
+
+  let finalTranscript = '';
+  let hadError = false;
+
+  speechRecognition = new SpeechRec();
+  speechRecognition.lang = 'ar-SA';
+  speechRecognition.interimResults = true;
+  speechRecognition.continuous = true;
+  speechRecognition.maxAlternatives = 1;
+
+  speechRecognition.onstart = () => {
+    isRecording = true;
+    setRecordingUI(true);
+    setStatus('🎙️ جاري الاستماع عبر المتصفح… اتلُ الآية بوضوح');
+  };
+
+  speechRecognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        finalTranscript += t + ' ';
+      } else {
+        interim += t;
+      }
+    }
+    const preview = (finalTranscript + interim).trim();
+    if (preview) {
+      transcribedSection.classList.remove('hidden');
+      transcribedText.textContent = `"${preview}"`;
+    }
+  };
+
+  speechRecognition.onerror = (event) => {
+    hadError = true;
+    isRecording = false;
+    setRecordingUI(false);
+    hideSpinner();
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      setStatus('❌ تعذّر الوصول للميكروفون. تأكد من الإذن في المتصفح.');
+    } else if (event.error === 'network') {
+      setStatus('❌ تعذّر الاتصال بخدمة التعرّف الصوتي في المتصفح (تحقّق من الإنترنت).');
+    } else if (event.error === 'no-speech') {
+      setStatus('⚠️ لم يُلتقط صوت. جرّب مرة أخرى.');
+    } else {
+      setStatus(`⚠️ خطأ في تعرّف المتصفح: ${event.error}`);
+    }
+  };
+
+  speechRecognition.onend = async () => {
+    isRecording = false;
+    setRecordingUI(false);
+    if (hadError) return;
+
+    const text = finalTranscript.trim();
+    if (!text) {
+      hideSpinner();
+      setStatus('⚠️ لم يُلتقط نص مسموع. حاول التلاوة بوضوح.');
+      return;
+    }
+
+    await submitBrowserTranscript(text);
+  };
+
+  try {
+    speechRecognition.start();
+  } catch (err) {
+    console.error(err);
+    setStatus('❌ تعذّر بدء التعرّف الصوتي في المتصفح.');
+  }
+}
+
+async function submitBrowserTranscript(transcribed) {
+  if (!currentSurah) return;
+  const ayah = currentSurah.ayahs[currentAyahIdx];
+
+  sessionAttempts++;
+  updateStats();
+  showSpinner();
+
+  try {
+    const resp = await fetch('/api/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        surah_number: currentSurahNumber,
+        ayah_number: ayah.number,
+        ayah_text: ayah.text,
+        transcribed,
+      }),
+    });
+    const data = await resp.json();
+    hideSpinner();
+
+    if (!resp.ok || data.error) {
+      showResultBadge(false, `❌ ${data.message || data.error || 'خطأ في مقارنة التلاوة'}`);
+      return;
+    }
+
+    showAnalysisResult(data);
+  } catch (e) {
+    hideSpinner();
+    setStatus('❌ خطأ في الاتصال بالسيرفر للمقارنة.');
+    console.error(e);
+  }
+}
+
+// ─── Submit Audio (Server STT) ───────────────────────────────────────────────
 async function submitAudio() {
   if (!currentSurah) return;
   const ayah     = currentSurah.ayahs[currentAyahIdx];
-  const mimeType = audioChunks[0]?.type || 'audio/webm';
+  const mimeType = audioChunks[0]?.type || mediaRecorder?.mimeType || 'audio/webm';
   const rawBlob  = new Blob(audioChunks, { type: mimeType });
 
   if (rawBlob.size < 1000) {
@@ -208,55 +512,75 @@ async function submitAudio() {
     return;
   }
 
-  // تحويل الصوت في المتصفح إلى WAV (16kHz Mono) ليعمل على سيرفر Vercel بدون الحاجة لـ FFmpeg
   let finalBlob = rawBlob;
-  let filename = 'recording.webm';
-  try {
-    finalBlob = await convertBlobToWav(rawBlob);
-    filename = 'recording.wav';
-  } catch (err) {
-    console.warn('Using raw recorded blob:', err);
+  let filename  = `recording.${mimeTypeToExtension(mimeType)}`;
+
+  // نحول إلى WAV فقط إذا كان المحرك النشط محلياً (local_stt).
+  // أما Whisper API (Groq / OpenAI) فيستلم الملف الأصلي المضغوط مباشرةً لتقليل الحجم.
+  if (sttConfig.engine === 'local_stt') {
+    try {
+      finalBlob = await convertBlobToWav(rawBlob);
+      filename  = 'recording.wav';
+    } catch (err) {
+      console.warn('Using raw recorded blob:', err);
+    }
   }
 
   const formData = new FormData();
-  formData.append('audio',     finalBlob, filename);
-  formData.append('ayah_text', ayah.text);
+  formData.append('audio',        finalBlob, filename);
+  formData.append('surah_number', String(currentSurahNumber));
+  formData.append('ayah_number',  String(ayah.number));
+  formData.append('ayah_text',    ayah.text);
 
   sessionAttempts++;
   updateStats();
 
   try {
     const resp = await fetch('/process_audio', { method: 'POST', body: formData });
-    const data = await resp.json();
+    let data = {};
+    try {
+      data = await resp.json();
+    } catch {
+      throw new Error(`HTTP ${resp.status}`);
+    }
     hideSpinner();
 
     if (data.error) {
       showResultBadge(false, `❌ ${data.error}`);
+      retryBtn.classList.remove('hidden');
+      return;
+    }
+
+    if (!resp.ok || data.success === false) {
+      const msg = data.message || 'تعذّر إكمال التحقق من التلاوة.';
+      showResultBadge(false, `⚠️ ${msg}`);
+      // لا نعتبر خطأ غياب المحرك أو مفتاح API خطأً في تلاوة المستخدم
+      if (data.error_type && data.error_type !== 'unintelligible') {
+        setStatus(msg);
+      }
+      retryBtn.classList.remove('hidden');
       return;
     }
 
     showAnalysisResult(data);
   } catch (e) {
     hideSpinner();
-    setStatus('❌ خطأ في الاتصال بالسيرفر');
+    setStatus('❌ خطأ في الاتصال بالسيرفر. تحقّق من الشبكة وحاول مجدداً.');
     console.error(e);
   }
 }
 
 // ─── Show Analysis Result ─────────────────────────────────────────────────────
 function showAnalysisResult(data) {
-  // Transcribed text
   if (data.transcribed) {
     transcribedSection.classList.remove('hidden');
     transcribedText.textContent = `"${data.transcribed}"`;
   }
 
-  // Word highlighting
   if (data.word_results && data.word_results.length > 0) {
     renderAyah(data.word_results);
   }
 
-  // Match bar
   const pct = data.percentage || 0;
   matchSection.classList.remove('hidden');
   matchPercent.textContent  = `${pct}%`;
@@ -271,8 +595,11 @@ function showAnalysisResult(data) {
     sessionCorrect++;
     showResultBadge(true, data.message || '✅ أحسنت! تلاوة صحيحة');
     setStatus('');
-    // Auto-advance after 2.2 seconds
-    setTimeout(() => nextAyah(), 2200);
+    cancelAutoAdvance();
+    autoAdvanceTimer = setTimeout(() => {
+      autoAdvanceTimer = null;
+      nextAyah();
+    }, 2200);
   } else {
     sessionErrors++;
     showResultBadge(false, data.message || '❌ حاول مرة أخرى');
@@ -284,8 +611,10 @@ function showAnalysisResult(data) {
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
 function nextAyah() {
+  cancelAutoAdvance();
   if (!currentSurah) return;
   if (currentAyahIdx < currentSurah.ayahs.length - 1) {
+    stopSheikhAudio();
     currentAyahIdx++;
     clearResult();
     renderAyah();
@@ -297,6 +626,8 @@ function nextAyah() {
 }
 
 function goToAyah(idx) {
+  cancelAutoAdvance();
+  stopSheikhAudio();
   currentAyahIdx = idx;
   clearResult();
   renderAyah();
@@ -308,10 +639,10 @@ function buildDots() {
   ayahDots.innerHTML = '';
   if (!currentSurah) return;
   currentSurah.ayahs.forEach((_, i) => {
-    const dot      = document.createElement('div');
-    dot.className  = 'ayah-dot';
-    dot.title      = `الآية ${i + 1}`;
-    dot.onclick    = () => goToAyah(i);
+    const dot     = document.createElement('div');
+    dot.className = 'ayah-dot';
+    dot.title     = `الآية ${i + 1}`;
+    dot.onclick   = () => goToAyah(i);
     ayahDots.appendChild(dot);
   });
 }
@@ -335,17 +666,18 @@ function showResultBadge(success, msg) {
     </span>`;
 }
 
-function clearResult() {
+function clearResult(shouldRender = true) {
   resultBadge.classList.add('hidden');
   resultBadge.classList.remove('flex');
   resultBadge.innerHTML = '';
   transcribedSection.classList.add('hidden');
   matchSection.classList.add('hidden');
   retryBtn.classList.add('hidden');
-  if (currentSurah) renderAyah();
+  if (shouldRender && currentSurah) renderAyah();
 }
 
 function resetForRetry() {
+  cancelAutoAdvance();
   clearResult();
   setStatus('جاهز للتسجيل مجدداً…');
 }
@@ -429,15 +761,21 @@ function createParticles() {
   }
 }
 
-// ─── Client-side WAV Converter (For Zero-FFmpeg Serverless Deployment) ────────
+// ─── Client-side WAV Converter (Used only for local_stt when needed) ─────────
 async function convertBlobToWav(blob) {
   const arrayBuffer = await blob.arrayBuffer();
   const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtxClass) return blob;
 
   const audioCtx = new AudioCtxClass();
-  const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-  return encodeAudioBufferToWav(audioBuffer);
+  try {
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+    return encodeAudioBufferToWav(audioBuffer);
+  } finally {
+    try {
+      await audioCtx.close();
+    } catch (e) { /* silent */ }
+  }
 }
 
 function encodeAudioBufferToWav(audioBuffer) {

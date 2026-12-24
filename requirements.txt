@@ -1,9 +1,10 @@
-# === Core Flask Dependencies (Vercel Serverless Ready) ===
+# === Core Flask & Cloud STT Dependencies (Vercel Serverless Ready) ===
 flask>=3.0.0
 flask-cors>=4.0.0
+requests>=2.31.0
 
 # === Optional / Local Server Only ===
-# المكتبات التالية تتطلب بيئة سيرفر كاملة مع FFmpeg (غير مدعومة على Vercel Serverless مجاناً)
-# للتشغيل المحلي الكامل عبر run.bat:
+# المكتبات التالية للتشغيل المحلي فقط عبر run.bat (غير مطلوبة على Vercel Serverless)
 # SpeechRecognition>=3.10.0
 # pydub>=0.25.1
+# openai-whisper

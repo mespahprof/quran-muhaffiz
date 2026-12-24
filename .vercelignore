@@ -13,8 +13,20 @@ __pycache__/
 .env.*
 !.env.example
 
+# Git & Local Runner / Docs
+.git/
+.gitignore
+README.md
+run.bat
+
 # Unneeded Repository / Clones
 quran-muhaffiz/
+
+# Snapshots & Dev Scripts
+project_structure.txt
+project_snapshot.txt
+snapshot*.txt
+snap.js
 
 # OS Files
 .DS_Store

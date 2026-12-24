@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
@@ -51,19 +51,22 @@
 
   <!-- HEADER -->
   <header class="sticky top-0 z-50 glass border-b border-white/5">
-    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-yellow-500 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-900/40">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-yellow-500 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-900/40">
           <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
             <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14l-5-5 1.41-1.41L12 14.17l7.59-7.59L21 8l-9 9z"/>
           </svg>
         </div>
-        <div>
-          <h1 class="text-lg font-bold text-amber-300 leading-none">مُحَفِّظ</h1>
-          <p class="text-xs text-slate-500">تصحيح التلاوة بالذكاء الاصطناعي</p>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold text-amber-300 leading-none">مُحَفِّظ</h1>
+            <span id="engineBadge" class="engine-badge hidden" title="محرك التعرّف الصوتي النشط"></span>
+          </div>
+          <p class="text-xs text-slate-500 truncate">تصحيح التلاوة بالذكاء الاصطناعي</p>
         </div>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-3 shrink-0">
         <label class="text-sm text-slate-400 hidden sm:block">السورة:</label>
         <div class="relative">
           <select id="surahSelect" class="surah-select pr-4 pl-8">
@@ -105,6 +108,9 @@
     <div id="ayahCard" class="glass-gold rounded-3xl p-8 md:p-12 animate-fade-in relative overflow-hidden">
       <div class="absolute top-4 right-4 text-amber-600/20 text-4xl select-none">﴾</div>
       <div class="absolute bottom-4 left-4 text-amber-600/20 text-4xl select-none">﴿</div>
+
+      <!-- Optional Basmalah for non-Fatiha Surahs (not counted as an ayah) -->
+      <div id="basmalahBanner" class="hidden basmalah-text quran-text text-xl md:text-2xl text-amber-200/85 mb-5"></div>
 
       <div class="flex justify-center mb-6">
         <span id="ayahNumberBadge" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-sm">١</span>
@@ -150,12 +156,12 @@
           <div class="wave-bar" style="animation-delay:0s"></div>
         </div>
 
-        <p id="statusText" class="text-sm text-slate-400 h-5 text-center"></p>
+        <p id="statusText" class="text-sm text-slate-400 min-h-[1.25rem] text-center"></p>
 
         <div class="flex items-center gap-6 flex-wrap justify-center">
           <button id="playBtn" class="ctrl-btn btn-gold" data-tooltip="استمع لتلاوة الشيخ المنشاوي" onclick="playSheikhAudio()">
             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            <span>استمع</span>
+            <span id="playBtnLabel">استمع</span>
           </button>
 
           <div class="relative">
